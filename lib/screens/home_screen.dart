@@ -1,100 +1,150 @@
 import 'package:flutter/material.dart';
-import 'package:responsi_mobile/screens/detail_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
-import 'package:responsi_mobile/models/article_model.dart';
-import 'package:responsi_mobile/services/api_service.dart';
-
+import '../services/api_service.dart';
+import 'detail_screen.dart';
+import '../services/favorite_service.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({Key? key}) : super(key: key);
+  const HomePage({super.key});
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  int _selectedIndex = 0;
+  final _api = ApiService();
+  String username = '';
+  int _menuIndex = 0;
+  late Future<List<dynamic>> _future;
 
-  void _onItemTapped(int index) {
+  @override
+  void initState() {
+    super.initState();
+    _loadUsername();
+    _future = _api.fetchArticles();
+  }
+
+  Future<void> _loadUsername() async {
+    final prefs = await SharedPreferences.getInstance();
     setState(() {
-      _selectedIndex = index;
+      username = prefs.getString('username') ?? '';
     });
-    if (index == 1) {
-      Navigator.pushNamed(context, '/favorites');
-    }
   }
 
-  Future<bool> _isFavorite(String head) async {
-    final prefs = await SharedPreferences.getInstance();
-    final favData = prefs.getStringList('favorites') ?? [];
-    return favData.any((fav) => json.decode(fav)['title'] == head);
+  void _switchMenu(int index) {
+    setState(() {
+      _menuIndex = index;
+      if (index == 0) {
+        _future = _api.fetchArticles();
+      } else if (index == 1) {
+        _future = _api.fetchBlogs();
+      } else {
+        _future = _api.fetchReports();
+      }
+    });
   }
 
-  Future<void> _toggleFavorite(Article article, bool isFav) async {
-    final prefs = await SharedPreferences.getInstance();
-    final favData = prefs.getStringList('favorites') ?? [];
-
-    if (isFav) {
+  Future<void> _toggleFavorite(Map<String, dynamic> item) async {
+    final favService = FavoriteService();
+    final favorites = await favService.getFavorites();
+    final exists = favorites.any((f) => f['id'] == item['id']);
+    if (exists) {
+      await favService.removeFavorite(item['id']);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("${article.title} removed from favorites")),
+        const SnackBar(content: Text('Removed from favorites')),
       );
     } else {
-      favData.add(json.encode({
-        'title': article.title,
-        'authors': article.authors,
-        'imageUrl': article.image_url,
-      }));
+      await favService.addFavorite(item);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("${article.title} added to favorites")),
+        const SnackBar(content: Text('Added to favorites')),
       );
     }
-    await prefs.setStringList('favorites', favData);
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Selamat Datang Rudi"),
-        centerTitle: true,
-      ),
-      body: FutureBuilder<List<Article>>(
-        future: ApiService.fetchArticleList(""),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          } else if (snapshot.hasError) {
-            return Center(child: Text(snapshot.error.toString()));
-          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text("No data"));
-          } else {
-            final articleList = snapshot.data!;
-            return ListView.builder(
-              itemCount: articleList.length,
-              itemBuilder: (context, index) {
-                final article = articleList[index];
-                return FutureBuilder<bool>(
-                  future: _isFavorite(article.title),
-                  builder: (context, favSnapshot) {
-                    final isFav = favSnapshot.data ?? false;
+      appBar: AppBar(title: Text('Selamat datang $username')),
+      body: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ChoiceChip(
+                label: const Text('Articles'),
+                selected: _menuIndex == 0,
+                onSelected: (_) => _switchMenu(0),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Blogs'),
+                selected: _menuIndex == 1,
+                onSelected: (_) => _switchMenu(1),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Reports'),
+                selected: _menuIndex == 2,
+                onSelected: (_) => _switchMenu(2),
+              ),
+            ],
+          ),
+          const Divider(),
+          Expanded(
+            child: FutureBuilder<List<dynamic>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Text('Error: ${snapshot.error}'));
+                }
+                final items = snapshot.data ?? [];
+                if (items.isEmpty) {
+                  return const Center(child: Text('No data'));
+                }
+                return ListView.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, i) {
+                    final item = items[i];
+                    final title = item.title;
+                    final site = item.newsSite ?? 'Unknown';
+                    final date = item.publishedAt ?? '';
+                    final image = item.imageUrl;
+
                     return ListTile(
-                      leading: Image.network(article.image_url, width: 50, height: 50),
-                      title: Text(article.title),
-                      subtitle: Text("Authors: ${article.authors}"),
-                      trailing: IconButton(
-                        icon: Icon(
-                          isFav ? Icons.favorite : Icons.favorite_border,
-                          color: isFav ? Colors.red : null,
-                        ),
-                        onPressed: () => _toggleFavorite(article, isFav),
+                      leading: image != null
+                          ? Image.network(image, width: 56, height: 56, fit: BoxFit.cover)
+                          : const Icon(Icons.article_outlined),
+                      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text('$site\n$date'),
+                      isThreeLine: true,
+                      trailing: FutureBuilder<List<Map<String, dynamic>>>(
+                        future: FavoriteService().getFavorites(),
+                        builder: (context, favSnap) {
+                          bool isFav = false;
+                          if (favSnap.hasData) {
+                            isFav = favSnap.data!.any((f) => f['id'] == item.id);
+                          }
+                          return IconButton(
+                            icon: Icon(
+                              isFav ? Icons.favorite : Icons.favorite_border,
+                              color: isFav ? Colors.red : Colors.black,
+                            ),
+                            onPressed: () => _toggleFavorite(item.toJson()),
+                          );
+                        },
                       ),
                       onTap: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => DetailScreen(head: article.id),
+                            builder: (_) => DetailPage(
+                              id: item.id,
+                              type: _menuIndex,
+                            ),
                           ),
                         );
                       },
@@ -102,16 +152,8 @@ class _HomePageState extends State<HomePage> {
                   },
                 );
               },
-            );
-          }
-        },
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: _onItemTapped,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.favorite), label: "Favorites"),
+            ),
+          ),
         ],
       ),
     );

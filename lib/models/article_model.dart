@@ -1,41 +1,41 @@
 class Article {
-  final String id;
+  final int id;
   final String title;
-  final String authors;
-  final String url;
-  final String image_url;
-  final String news_site;
-  final String summary;
-  final String published_at;
-  final String updated_at;
-  final String featured;
+  final String? imageUrl;
+  final String? newsSite;
+  final String? publishedAt;
+  final String? summary;
+  final String? url;
 
-Article({
-  required this.id,
-  required this.title,
-  required this.authors,
-  required this.url,
-  required this.image_url,
-  required this.news_site,
-  required this.summary,
-  required this.published_at,
-  required this.updated_at,
-  required this.featured
-})
+  Article({
+    required this.id,
+    required this.title,
+    this.imageUrl,
+    this.newsSite,
+    this.publishedAt,
+    this.summary,
+    this.url,
+  });
 
-  : super(); factory Article.fromJson(Map<String, dynamic> json) {
-  return Article(
-    id: json['id'] ?? "",
-    title: json['title'] ?? "",
-    authors: json['authors'] ?? "",
-    url: json['url'] ?? "",
-    image_url: json['image_url'] ?? "",
-    news_site: json['news_site'] ?? "",
-    summary: json['summary'] ?? "",
-    published_at: json['published_at'] ?? "",
-    updated_at: json['updated_at'] ?? "",
-    featured: json['featured'] ?? "",
-  );
-}
+  factory Article.fromJson(Map<String, dynamic> json) {
+    return Article(
+      id: json['id'],
+      title: json['title'] ?? '',
+      imageUrl: json['image_url'],
+      newsSite: json['news_site'],
+      publishedAt: json['published_at'],
+      summary: json['summary'],
+      url: json['url'],
+    );
+  }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'image_url': imageUrl,
+        'news_site': newsSite,
+        'published_at': publishedAt,
+        'summary': summary,
+        'url': url,
+      };
 }

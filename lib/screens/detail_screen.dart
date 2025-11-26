@@ -1,120 +1,98 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
-import 'package:responsi_mobile/models/article_model.dart';
-import 'package:responsi_mobile/services/api_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/api_service.dart';
 
-class DetailScreen extends StatefulWidget {
-  final String head;
-  const DetailScreen({Key? key, required this.head}) : super(key: key);
+class DetailPage extends StatefulWidget {
+  final int id;
+  final int type;
+
+  const DetailPage({super.key, required this.id, required this.type});
 
   @override
-  State<DetailScreen> createState() => _DetailScreenState();
+  State<DetailPage> createState() => _DetailPageState();
 }
 
-class _DetailScreenState extends State<DetailScreen> {
-  bool isFavorite = false;
+class _DetailPageState extends State<DetailPage> {
+  final _api = ApiService();
+  late Future<dynamic> _future;
 
   @override
   void initState() {
     super.initState();
-    _checkFavorite();
-  }
-
-  Future<void> _checkFavorite() async {
-    final prefs = await SharedPreferences.getInstance();
-    final favData = prefs.getStringList('favorites') ?? [];
-    final exists = favData.any((item) => json.decode(item)['head'] == widget.head);
-    setState(() {
-      isFavorite = exists;
-    });
-  }
-
-  Future<void> _toggleFavorite(Article article) async {
-    final prefs = await SharedPreferences.getInstance();
-    final favData = prefs.getStringList('favorites') ?? [];
-
-    if (isFavorite) {
-      favData.removeWhere((item) => json.decode(item)['head'] == article.id);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("${article.title} removed from favorites")),
-      );
+    if (widget.type == 0) {
+      _future = _api.fetchArticleDetail(widget.id);
+    } else if (widget.type == 1) {
+      _future = _api.fetchBlogDetail(widget.id);
     } else {
-      favData.add(json.encode({
-        'title': article.title,
-        'authors': article.authors,
-        'imageUrl': article.image_url,
+      _future = _api.fetchReportDetail(widget.id);
+    }
+  }
 
-      }));
+  Future<void> _openUrl(String? url) async {
+    if (url == null) return;
+    final uri = Uri.parse(url);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("${article.title} added to favorites")),
+        const SnackBar(content: Text('Tidak bisa membuka link')),
       );
     }
-
-    await prefs.setStringList('favorites', favData);
-    setState(() {
-      isFavorite = !isFavorite;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Article Details"),
-        actions: [
-          IconButton(
-            icon: Icon(
-              isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: isFavorite ? Colors.red : null,
+      appBar: AppBar(title: const Text('Detail Page')),
+      body: FutureBuilder<dynamic>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          }
+          final item = snapshot.data;
+          if (item == null) {
+            return const Center(child: Text('Data tidak ditemukan'));
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.imageUrl != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(item.imageUrl!,
+                        fit: BoxFit.cover, width: double.infinity),
+                  ),
+                const SizedBox(height: 12),
+                Text(item.title,
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 6),
+                Text('${item.newsSite ?? 'Unknown'} • ${item.publishedAt ?? ''}',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 12),
+                Text(item.summary ?? 'No summary available',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 24),
+              ],
             ),
-            onPressed: () async {
-              final article = await ApiService.fetchArticleList("");
-              _toggleFavorite(article[0]);
-            },
-          )
-        ],
+          );
+        },
       ),
-      // body: FutureBuilder<Article>(
-      //   future: ApiService.fetchArticleList(""),
-      //   builder: (context, snapshot) {
-      //     if (snapshot.connectionState == ConnectionState.waiting) {
-      //       return const Center(child: CircularProgressIndicator());
-      //     } else if (snapshot.hasError) {
-      //       return Center(child: Text("Error: ${snapshot.error}"));
-      //     } else if (!snapshot.hasData) {
-      //       return const Center(child: Text("No data"));
-      //     } else {
-      //       final article = snapshot.data!;
-      //       return SingleChildScrollView(
-      //         padding: const EdgeInsets.all(16.0),
-      //         child: Column(
-      //           crossAxisAlignment: CrossAxisAlignment.start,
-      //           children: [
-      //             Center(
-      //               child: Image.network(
-      //                 article.image_url,
-      //                 width: 150,
-      //                 height: 150,
-      //               ),
-      //             ),
-      //             const SizedBox(height: 16),
-      //             Text("Name: ${article.title}",
-      //                 style: const TextStyle(
-      //                     fontSize: 20, fontWeight: FontWeight.bold)),
-      //             const SizedBox(height: 8),
-      //             Text("Article ID : ${article.id}"),
-      //             Text("Authors: ${article.authors}"),
-      //             Text("Title ${article.title}"),
-      //             const SizedBox(height: 12),
-      //             const Text("Release Dates:",
-      //                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      //           ],
-      //         ),
-      //       );
-      //     }
-      //   },
-      // ),
+      floatingActionButton: FutureBuilder<dynamic>(
+        future: _future,
+        builder: (context, snapshot) {
+          final canOpen = snapshot.hasData && snapshot.data?.url != null;
+          return FloatingActionButton.extended(
+            onPressed: canOpen ? () => _openUrl(snapshot.data.url) : null,
+            icon: const Icon(Icons.public),
+            label: const Text('Read more'),
+          );
+        },
+      ),
     );
   }
 }

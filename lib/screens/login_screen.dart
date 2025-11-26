@@ -1,56 +1,82 @@
 import 'package:flutter/material.dart';
 import 'package:responsi_mobile/screens/home_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'login_screen.dart';
 
 class LoginPage extends StatefulWidget {
-@override
+  @override
   _LoginPageState createState() => _LoginPageState();
 }
-class _LoginPageState extends State<LoginPage> {
 
-  final username_controller = TextEditingController();
-  final password_controller = TextEditingController();
+class _LoginPageState extends State<LoginPage> {
+  final usernameController = TextEditingController();
+  final passwordController = TextEditingController();
   late SharedPreferences logindata;
-  late bool newuser;
-@override
+
+  @override
   void initState() {
     super.initState();
-    check_if_already_login();
+    checkIfAlreadyLogin();
   }
-  void check_if_already_login() async {
+
+  void checkIfAlreadyLogin() async {
     logindata = await SharedPreferences.getInstance();
-    newuser = (logindata.getBool('login') ?? true);
-    print(newuser);
-    if (newuser == false) {
-    Navigator.pushReplacement(
-    context, new MaterialPageRoute(builder: (context) => HomePage()));
+    bool isLoggedIn = logindata.getBool('login') ?? false;
+    if (isLoggedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => HomePage()),
+        );
+      });
     }
   }
-@override
-  void dispose() {
-  username_controller.dispose();
-  password_controller.dispose();
-  super.dispose();
-  }
-@override
 
+  @override
+  void dispose() {
+    usernameController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
+
+  void _handleLogin() async {
+    String username = usernameController.text.trim();
+    String password = passwordController.text.trim();
+
+    if (username.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Username dan Password harus diisi")),
+      );
+      return;
+    }
+
+    logindata = await SharedPreferences.getInstance();
+    await logindata.setBool('login', true);
+    await logindata.setString('username', username);
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => HomePage()),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text("Login"),
-      ),
+      appBar: AppBar(title: const Text("Login")),
       body: Center(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
-            Text("Login Dulu", style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+            const SizedBox(height: 20),
+            const Text(
+              "Login Dulu",
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
             ),
             Padding(
               padding: const EdgeInsets.all(15.0),
               child: TextField(
-                controller: username_controller,
-                decoration: InputDecoration(
+                controller: usernameController,
+                decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   labelText: 'Username',
                 ),
@@ -59,29 +85,21 @@ class _LoginPageState extends State<LoginPage> {
             Padding(
               padding: const EdgeInsets.all(15.0),
               child: TextField(
-                controller: password_controller,
-                decoration: InputDecoration(
+                controller: passwordController,
+                decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   labelText: 'Password',
                 ),
+                obscureText: true,
               ),
             ),
             ElevatedButton(
-              child: Text("Login"),
-              onPressed: () {
-                print(username_controller.text);
-                print(password_controller.text);
-                logindata.setBool('login', false);
-                logindata.setString('username', username_controller.text);
-                Navigator.pushReplacement(
-                    context, new MaterialPageRoute(builder: (context) => HomePage()));
-              },
-            )
-          ]
+              child: const Text("Login"),
+              onPressed: _handleLogin,
+            ),
+          ],
         ),
       ),
     );
   }
 }
-
-
